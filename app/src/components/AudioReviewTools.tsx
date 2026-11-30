@@ -1,7 +1,7 @@
 import {useMemo,useState,useRef,useEffect} from 'react';
 import {type Project,formatTime,uid} from '../lib/project';
 import {type RoughState,type RoughCandidate,audioHash} from '../lib/rough-cut';
-import {scriptDifferences,reviewPackage,importReviewPackage} from '../lib/audio-review';
+import {scriptDifferences,reviewPackage,importReviewPackage,addReviewCandidate} from '../lib/audio-review';
 import {saveBlob} from '../lib/github';
 export function AudioReviewTools({project,state,source,busy,onChange,onListen,onMessage}:{project:Project;state:RoughState;source?:Blob;busy:boolean;onChange:(s:RoughState)=>void;onListen:(start:number,end:number,after:boolean)=>void;onMessage:(s:string)=>void}){
  const [start,setStart]=useState('0'),[end,setEnd]=useState('1'),[kind,setKind]=useState<RoughCandidate['kind']>('breath'),[reason,setReason]=useState(''),[proposals,setProposals]=useState<string[]>([]);
@@ -11,7 +11,7 @@ export function AudioReviewTools({project,state,source,busy,onChange,onListen,on
  const safe=(f:()=>void)=>{try{f();}catch(e){onMessage((e as Error).message);}};
  const add=()=>safe(()=>{const c:RoughCandidate={id:uid('review'),kind,start:Number(start),end:Number(end),reason:reason.trim()||'手动标记，待试听确认'};
   if(!start.trim()||!end.trim()||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.analysis.duration)throw new Error('请填写原录音内有效的开始和结束秒数。');
-  onChange({...state,analysis:{...state.analysis,candidates:[...state.analysis.candidates,c].sort((a,b)=>a.start-b.start)}});onMessage('已加入待审列表，尚未选择删除。');});
+  onChange({...state,analysis:addReviewCandidate(state.analysis,c)});onMessage('已加入待审列表，尚未选择删除。');});
  const read=async(file?:File)=>{if(!file)return;try{if(!source)throw new Error('原录音未连接。');if(file.size>8*1024*1024)throw new Error('审校文件超过8MB。');const result=importReviewPackage(await file.text(),context,await audioHash(source),state.analysis.duration);
   if(!mounted.current||live.current.id!==project.id||live.current.audio!==project.audioAssetId||live.current.revision!==project.audioRevision||live.current.script!==context.scriptText)throw new Error('项目、终稿或录音已切换，建议没有写入。');
   onChange({...state,analysis:result.analysis,selectedIds:[],draftAssetId:undefined,draftSelection:undefined,resultAnalysis:undefined});setProposals(result.proposedIds);onMessage('审校建议已导入，所有删除均未勾选，请试听确认。');
