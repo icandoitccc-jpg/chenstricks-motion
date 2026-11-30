@@ -4,12 +4,12 @@ import {type RoughState,type RoughCandidate,audioHash} from '../lib/rough-cut';
 import {scriptDifferences,reviewPackage,importReviewPackage,addReviewCandidate} from '../lib/audio-review';
 import {saveBlob} from '../lib/github';
 export function AudioReviewTools({project,state,source,busy,onChange,onListen,onMessage}:{project:Project;state:RoughState;source?:Blob;busy:boolean;onChange:(s:RoughState)=>void;onListen:(start:number,end:number,after:boolean)=>void;onMessage:(s:string)=>void}){
- const [start,setStart]=useState('0'),[end,setEnd]=useState('1'),[kind,setKind]=useState<RoughCandidate['kind']>('breath'),[reason,setReason]=useState(''),[proposals,setProposals]=useState<string[]>([]);
+ const [start,setStart]=useState('0'),[end,setEnd]=useState('1'),[kind,setKind]=useState<'breath'|'mistake'|'retake'|'manual'>('breath'),[reason,setReason]=useState(''),[proposals,setProposals]=useState<string[]>([]);
  const context={projectId:project.id,audioRevision:project.audioRevision,scriptRevision:project.scriptRevision??0,scriptText:project.scriptText??project.sentences.map(s=>s.text).join('\n')};
  const live=useRef({id:project.id,audio:project.audioAssetId,revision:project.audioRevision,script:context.scriptText});live.current={id:project.id,audio:project.audioAssetId,revision:project.audioRevision,script:context.scriptText};const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const differences=useMemo(()=>scriptDifferences(context.scriptText,state.analysis),[context.scriptText,state.analysis]);
  const safe=(f:()=>void)=>{try{f();}catch(e){onMessage((e as Error).message);}};
- const add=()=>safe(()=>{const c:RoughCandidate={id:uid('review'),kind,start:Number(start),end:Number(end),reason:reason.trim()||'手动标记，待试听确认'};
+ const add=()=>safe(()=>{const c:RoughCandidate={id:uid('review'),kind:'retake',...(kind==='retake'?{}:{reviewKind:kind}),start:Number(start),end:Number(end),reason:reason.trim()||'手动标记，待试听确认'};
   if(!start.trim()||!end.trim()||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<=c.start||c.end>state.analysis.duration)throw new Error('请填写原录音内有效的开始和结束秒数。');
   onChange({...state,analysis:addReviewCandidate(state.analysis,c)});onMessage('已加入待审列表，尚未选择删除。');});
  const read=async(file?:File)=>{if(!file)return;try{if(!source)throw new Error('原录音未连接。');if(file.size>8*1024*1024)throw new Error('审校文件超过8MB。');const result=importReviewPackage(await file.text(),context,await audioHash(source),state.analysis.duration);
@@ -18,7 +18,7 @@ export function AudioReviewTools({project,state,source,busy,onChange,onListen,on
  }catch(e){onMessage((e as Error).message);}};
  return <div className="audio-review-tools">
   <h4>补充审校与剪前／剪后试听</h4><p>时间使用原录音的秒数。换气、清嗓或读错未被识别时，可手动标记；添加标记不会自动删除。</p>
-  <div className="review-range"><label>标记开始（秒）<input aria-label="标记开始（秒）" type="number" min="0" max={state.analysis.duration} step="0.01" value={start} onChange={e=>setStart(e.target.value)}/></label><label>标记结束（秒）<input aria-label="标记结束（秒）" type="number" min="0" max={state.analysis.duration} step="0.01" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>问题类型<select value={kind} onChange={e=>setKind(e.target.value as RoughCandidate['kind'])}><option value="breath">换气／清嗓</option><option value="mistake">错读／改口</option><option value="retake">重复朗读</option><option value="manual">其他</option></select></label></div>
+  <div className="review-range"><label>标记开始（秒）<input aria-label="标记开始（秒）" type="number" min="0" max={state.analysis.duration} step="0.01" value={start} onChange={e=>setStart(e.target.value)}/></label><label>标记结束（秒）<input aria-label="标记结束（秒）" type="number" min="0" max={state.analysis.duration} step="0.01" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>问题类型<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="breath">换气／清嗓</option><option value="mistake">错读／改口</option><option value="retake">重复朗读</option><option value="manual">其他</option></select></label></div>
   <label>标记说明<input value={reason} onChange={e=>setReason(e.target.value)} placeholder="例如：第一次说错，后面重新读了"/></label>
   <div className="studio-actions"><button disabled={busy} onClick={add}>加入待审片段</button><button disabled={busy||!source} onClick={()=>safe(()=>onListen(Number(start),Number(end),false))}>试听标记原音</button><button disabled={busy||!source} onClick={()=>safe(()=>onListen(Number(start),Number(end),true))}>试听标记剪后</button></div>
   <p>剪后试听在本机跳过已勾选区间，仅用于判断衔接；正式导出的声音仍需试听。</p>
